@@ -1,6 +1,11 @@
-
-<%@ page import="java.util.List, java.util.Map, java.util.HashMap, model.User, model.Project, model.Collaboration" %>
+<%@ page import="java.util.List, java.util.Map, java.util.HashMap, java.util.HashSet, java.util.Set, model.User, model.Project, model.Collaboration" %>
 <%!
+    private static String h(Object o) {
+        if (o == null) { return ""; }
+        return String.valueOf(o).replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
     private static String statusLabel(String s) {
         if ("ACTIVE".equals(s)) return "Accepted";
         if ("CLOSED".equals(s)) return "Rejected";
@@ -19,7 +24,17 @@
     List<Project> projects = (List<Project>) request.getAttribute("projects");
     List<Collaboration> collaborations = (List<Collaboration>) request.getAttribute("collaborations");
     List<Project> myProjects = (List<Project>) request.getAttribute("myProjects");
-    Map<Integer, List<String>> teamNames = (Map<Integer, List<String>>) request.getAttribute("teamNames");
+    Map<Integer, List<Integer>> teamIds = (Map<Integer, List<Integer>>) request.getAttribute("teamIds");
+    Map<Integer, String> userNames = (Map<Integer, String>) request.getAttribute("userNames");
+    if (userNames == null) { userNames = new HashMap<>(); }
+
+    // Projects the signed-in user already belongs to
+    Set<Integer> memberOf = new HashSet<>();
+    if (myProjects != null) {
+        for (Project p : myProjects) {
+            memberOf.add(p.getProjectID());
+        }
+    }
 
     Map<Integer, String> titles = new HashMap<>();
     if (projects != null) {
@@ -32,7 +47,11 @@
     if (collaborations != null) {
         for (Collaboration c : collaborations) {
             if (c.getInitiatedBy() == sessionUser.getUserID()) {
-                myRequests.put(c.getProjectID(), c.getStatus());
+                // keep an open request in preference to a closed one
+                String prev = myRequests.get(c.getProjectID());
+                if (prev == null || "CLOSED".equals(prev)) {
+                    myRequests.put(c.getProjectID(), c.getStatus());
+                }
             }
         }
     }
@@ -42,6 +61,8 @@
     if (error != null) {
         if ("forbidden".equals(error)) {
             errorMsg = "You are not allowed to do that.";
+        } else if ("duplicate".equals(error)) {
+            errorMsg = "You are already on this project or have an open request for it.";
         } else {
             errorMsg = "Something went wrong. Please try again.";
         }
@@ -51,29 +72,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Collaborations</title>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="navbar">
-        <div class="brand">AI R&D Platform - <%= isAdmin ? "Admin" : "Researcher" %></div>
-        <div class="nav-links">
-            <% if (isAdmin) { %>
-                <a href="UserManagementServlet">Users</a>
-                <a href="ResourceManagementServlet">Resources</a>
-                <a href="ProjectManagementServlet">Projects</a>
-                <a href="UsageMonitoringServlet">Usage Logs</a>
-                <a href="CollaborationServlet">Collaborations</a>
-            <% } else { %>
-                <a href="DatasetManagementServlet">Datasets</a>
-                <a href="ModelTrainingServlet">Models</a>
-                <a href="ExperimentTrackingServlet">Experiments</a>
-                <a href="CollaborationServlet">Collaborations</a>
-                <a href="ProfileServlet">Profile</a>
-            <% } %>
-            <a href="LogoutServlet">Logout</a>
-        </div>
-    </div>
+    <jsp:include page="navbar.jsp" />
 
     <div class="container">
         <% if (errorMsg != null) { %>
@@ -101,14 +105,24 @@
                 <%
                     if (myProjects != null && !myProjects.isEmpty()) {
                         for (Project p : myProjects) {
-                            List<String> members = (teamNames != null) ? teamNames.get(p.getProjectID()) : null;
+                            List<Integer> members = (teamIds != null) ? teamIds.get(p.getProjectID()) : null;
                 %>
                     <tr>
                         <td><%= p.getProjectID() %></td>
-                        <td><%= p.getTitle() %></td>
-                        <td><%= p.getDescription() %></td>
-                        <td><span class="status-badge"><%= p.getStatus() %></span></td>
-                        <td><%= (members != null && !members.isEmpty()) ? String.join(", ", members) : "-" %></td>
+                        <td><a class="project-link" href="ProjectDetailServlet?projectId=<%= p.getProjectID() %>"><%= h(p.getTitle()) %></a></td>
+                        <td><%= h(p.getDescription()) %></td>
+                        <td><span class="status-badge"><%= h(p.getStatus()) %></span></td>
+                        <td>
+                        <% if (members != null && !members.isEmpty()) {
+                               for (Integer memberId : members) {
+                                   String memberName = userNames.get(memberId);
+                                   if (memberName == null) { memberName = "User #" + memberId; } %>
+                            <span class="member"><img class="avatar-sm" src="ProfilePictureServlet?userId=<%= memberId %>" data-name="<%= h(memberName) %>" alt=""><%= h(memberName) %><%= memberId == sessionUser.getUserID() ? " (you)" : "" %></span>
+                        <%     }
+                           } else { %>
+                            -
+                        <% } %>
+                        </td>
                     </tr>
                 <%
                         }
@@ -126,7 +140,7 @@
         <div class="card">
             <h2>Research Projects</h2>
             <input type="text" id="projectSearch" placeholder="Search projects by title or description..." style="margin-bottom:10px;">
-            <table id="projectsTable">
+            <table id="projectsTable" data-search="off">
                 <thead>
                 <tr>
                     <th>ID</th>
@@ -146,18 +160,20 @@
                 %>
                     <tr>
                         <td><%= p.getProjectID() %></td>
-                        <td><%= p.getTitle() %></td>
-                        <td><%= p.getDescription() %></td>
-                        <td><span class="status-badge"><%= p.getStatus() %></span></td>
+                        <td><a class="project-link" href="ProjectDetailServlet?projectId=<%= p.getProjectID() %>"><%= h(p.getTitle()) %></a></td>
+                        <td><%= h(p.getDescription()) %></td>
+                        <td><span class="status-badge"><%= h(p.getStatus()) %></span></td>
                         <% if (!isAdmin) { %>
                         <td>
-                            <% if (mine != null) { %>
+                            <% if (memberOf.contains(p.getProjectID())) { %>
+                                <span class="status-badge badge-ok">Member</span>
+                            <% } else if (mine != null && !"CLOSED".equals(mine)) { %>
                                 <span class="status-badge">Requested: <%= statusLabel(mine) %></span>
                             <% } else { %>
                                 <form action="CollaborationServlet" method="post" style="display:inline;">
                                     <input type="hidden" name="action" value="request">
                                     <input type="hidden" name="projectId" value="<%= p.getProjectID() %>">
-                                    <button type="submit">Request to Collaborate</button>
+                                    <button type="submit"><%= mine != null ? "Request again" : "Request to Collaborate" %></button>
                                 </form>
                             <% } %>
                         </td>
@@ -193,11 +209,16 @@
                         for (Collaboration c : collaborations) {
                             String title = titles.get(c.getProjectID());
                             boolean own = c.getInitiatedBy() == sessionUser.getUserID();
+                            // researchers only see their own requests; admins see all
+                            if (!isAdmin && !own) { continue; }
                 %>
                     <tr>
                         <td><%= c.getCollaborationID() %></td>
-                        <td><%= title != null ? title : ("Project #" + c.getProjectID()) %></td>
-                        <td><%= own ? "You" : ("User #" + c.getInitiatedBy()) %></td>
+                        <td><%= h(title != null ? title : ("Project #" + c.getProjectID())) %></td>
+                        <td><%
+                            String requester = userNames.get(c.getInitiatedBy());
+                            if (requester == null) { requester = "User #" + c.getInitiatedBy(); }
+                        %><img class="avatar-sm" src="ProfilePictureServlet?userId=<%= c.getInitiatedBy() %>" data-name="<%= h(requester) %>" alt=""><%= h(requester) %><%= own ? " (you)" : "" %></td>
                         <td><span class="status-badge"><%= statusLabel(c.getStatus()) %></span></td>
                         <td>
                             <% if (isAdmin) { %>

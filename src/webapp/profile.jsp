@@ -53,25 +53,7 @@
     </style>
 </head>
 <body>
-    <div class="navbar">
-        <div class="brand">AI R&D Platform</div>
-        <div class="nav-links">
-            <% if ("ADMIN".equals(sessionUser.getRole())) { %>
-                <a href="UserManagementServlet">Users</a>
-                <a href="ResourceManagementServlet">Resources</a>
-                <a href="ProjectManagementServlet">Projects</a>
-                <a href="UsageMonitoringServlet">Usage Logs</a>
-                <a href="CollaborationServlet">Collaborations</a>
-            <% } else { %>
-                <a href="DatasetManagementServlet">Datasets</a>
-                <a href="ModelTrainingServlet">Models</a>
-                <a href="ExperimentTrackingServlet">Experiments</a>
-                <a href="CollaborationServlet">Collaborations</a>
-            <% } %>
-            <a href="ProfileServlet">Profile</a>
-            <a href="LogoutServlet">Logout</a>
-        </div>
-    </div>
+    <jsp:include page="navbar.jsp" />
 
     <div class="container">
         <% if (errorMsg != null) { %>

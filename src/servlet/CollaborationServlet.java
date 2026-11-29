@@ -53,29 +53,33 @@ public class CollaborationServlet extends HttpServlet {
             }
         }
 
-        // user id -> name, used to show team members by name
         Map<Integer, String> userNames = new HashMap<>();
         List<User> allUsers = adminService.getAllUsers();
+
         if (allUsers != null) {
             for (User u : allUsers) {
                 userNames.put(u.getUserID(), u.getName());
             }
         }
 
-        // "My Projects": on the project team, or has an accepted (ACTIVE) collaboration
         List<Project> myProjects = new ArrayList<>();
-        Map<Integer, List<String>> teamNames = new HashMap<>();
+        Map<Integer, List<Integer>> teamIds = new HashMap<>();
 
         if (projects != null) {
             for (Project p : projects) {
                 int projectId = p.getProjectID();
 
-                Set<Integer> memberIds = new LinkedHashSet<>(projectDAO.getTeamForProject(projectId));
+                Set<Integer> memberIds = new LinkedHashSet<>(
+                        projectDAO.getTeamForProject(projectId));
+
                 boolean mine = memberIds.contains(user.getUserID());
 
                 for (Collaboration c : collaborations) {
-                    if (c.getProjectID() == projectId && "ACTIVE".equals(c.getStatus())) {
+                    if (c.getProjectID() == projectId
+                            && "ACTIVE".equals(c.getStatus())) {
+
                         memberIds.add(c.getInitiatedBy());
+
                         if (c.getInitiatedBy() == user.getUserID()) {
                             mine = true;
                         }
@@ -84,12 +88,7 @@ public class CollaborationServlet extends HttpServlet {
 
                 if (mine) {
                     myProjects.add(p);
-                    List<String> names = new ArrayList<>();
-                    for (Integer id : memberIds) {
-                        String name = userNames.get(id);
-                        names.add(name != null ? name : ("User #" + id));
-                    }
-                    teamNames.put(projectId, names);
+                    teamIds.put(projectId, new ArrayList<>(memberIds));
                 }
             }
         }
@@ -97,7 +96,8 @@ public class CollaborationServlet extends HttpServlet {
         request.setAttribute("projects", projects);
         request.setAttribute("collaborations", collaborations);
         request.setAttribute("myProjects", myProjects);
-        request.setAttribute("teamNames", teamNames);
+        request.setAttribute("teamIds", teamIds);
+        request.setAttribute("userNames", userNames);
 
         request.getRequestDispatcher("collaboration.jsp")
                 .forward(request, response);
@@ -125,13 +125,31 @@ public class CollaborationServlet extends HttpServlet {
             }
 
             int projectId = Integer.parseInt(request.getParameter("projectId"));
-            String status = request.getParameter("status");
+
+            // Refuse if the user is already on the team or already has an open request
+            boolean alreadyIn = projectDAO.getTeamForProject(projectId).contains(user.getUserID());
+
+            List<Collaboration> existing = researcherService.getCollaborationsForProject(projectId);
+            if (existing != null) {
+                for (Collaboration c : existing) {
+                    if (c.getInitiatedBy() == user.getUserID()
+                            && ("PENDING".equals(c.getStatus()) || "ACTIVE".equals(c.getStatus()))) {
+                        alreadyIn = true;
+                        break;
+                    }
+                }
+            }
+
+            if (alreadyIn) {
+                response.sendRedirect("CollaborationServlet?error=duplicate");
+                return;
+            }
 
             Collaboration collaboration = new Collaboration(
                     0,
                     projectId,
                     user.getUserID(),
-                    status
+                    "PENDING"
             );
 
             boolean requested = researcherService.requestCollaboration(collaboration);
@@ -151,10 +169,12 @@ public class CollaborationServlet extends HttpServlet {
             boolean allowed = false;
 
             if (isAdmin) {
-                allowed = true;
+                allowed = "ACTIVE".equals(status) || "CLOSED".equals(status);
             } else if ("CLOSED".equals(status)) {
-                // A researcher may only withdraw their own request.
-                List<Collaboration> forProject = researcherService.getCollaborationsForProject(projectId);
+
+                List<Collaboration> forProject =
+                        researcherService.getCollaborationsForProject(projectId);
+
                 if (forProject != null) {
                     for (Collaboration c : forProject) {
                         if (c.getCollaborationID() == collaborationId
@@ -171,7 +191,8 @@ public class CollaborationServlet extends HttpServlet {
                 return;
             }
 
-            boolean updated = researcherService.updateCollaborationStatus(collaborationId, status);
+            boolean updated = researcherService.updateCollaborationStatus(
+                    collaborationId, status);
 
             if (updated) {
                 response.sendRedirect("CollaborationServlet?updated=true");

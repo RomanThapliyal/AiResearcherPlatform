@@ -1,4 +1,3 @@
-
 <%@ page import="java.util.List, model.User, model.Project" %>
 <%!
     private static String js(String s) {
@@ -67,17 +66,7 @@
     </style>
 </head>
 <body>
-    <div class="navbar">
-        <div class="brand">AI R&D Platform - Admin</div>
-        <div class="nav-links">
-            <a href="UserManagementServlet">Users</a>
-            <a href="ResourceManagementServlet">Resources</a>
-            <a href="ProjectManagementServlet">Projects</a>
-            <a href="UsageMonitoringServlet">Usage Logs</a>
-            <a href="CollaborationServlet">Collaborations</a>
-            <a href="LogoutServlet">Logout</a>
-        </div>
-    </div>
+    <jsp:include page="navbar.jsp" />
 
     <div class="container">
         <% if (errorMsg != null) { %>
@@ -106,7 +95,7 @@
                 %>
                     <tr>
                         <td><%= p.getProjectID() %></td>
-                        <td><%= p.getTitle() %></td>
+                        <td><a class="project-link" href="ProjectDetailServlet?projectId=<%= p.getProjectID() %>"><%= p.getTitle() %></a></td>
                         <td><%= p.getDescription() %></td>
                         <td><span class="status-badge"><%= p.getStatus() %></span></td>
                         <td>
@@ -182,6 +171,16 @@
         var activeIndex = -1;
         var visible = [];
 
+        function avatar(user) {
+            var img = document.createElement("img");
+            img.className = "avatar-sm";
+            img.src = "ProfilePictureServlet?userId=" + user.id;
+            img.alt = "";
+            img.setAttribute("data-name", user.name);
+            img.style.cssText = "width:24px;height:24px;min-width:24px;max-width:24px;min-height:24px;max-height:24px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px;display:inline-block;flex-shrink:0;";
+            return img;
+        }
+
         function addMember(user) {
             if (selected[user.id]) return;
 
@@ -200,6 +199,7 @@
             remove.textContent = "\u00d7";
             remove.title = "Remove";
             remove.onclick = function () { removeMember(user.id); };
+            chip.appendChild(avatar(user));
             chip.appendChild(label);
             chip.appendChild(remove);
             chips.appendChild(chip);
@@ -250,7 +250,8 @@
                     var row = document.createElement("div");
                     row.className = "suggestion";
                     var main = document.createElement("div");
-                    main.textContent = u.name + " (#" + u.id + ")";
+                    main.appendChild(avatar(u));
+                    main.appendChild(document.createTextNode(u.name + " (#" + u.id + ")"));
                     var sub = document.createElement("div");
                     sub.className = "sub";
                     sub.textContent = u.email + " \u2022 " + u.role;

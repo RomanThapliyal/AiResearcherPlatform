@@ -17,17 +17,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="navbar">
-        <div class="brand">AI R&D Platform - Admin</div>
-        <div class="nav-links">
-            <a href="UserManagementServlet">Users</a>
-            <a href="ResourceManagementServlet">Resources</a>
-            <a href="ProjectManagementServlet">Projects</a>
-            <a href="UsageMonitoringServlet">Usage Logs</a>
-            <a href="CollaborationServlet">Collaborations</a>
-            <a href="LogoutServlet">Logout</a>
-        </div>
-    </div>
+    <jsp:include page="navbar.jsp" />
 
     <div class="container">
         <% if (request.getParameter("error") != null) { %>

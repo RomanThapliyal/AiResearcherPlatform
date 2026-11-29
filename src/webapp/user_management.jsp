@@ -15,17 +15,7 @@
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-    <div class="navbar">
-        <div class="brand">AI R&D Platform - Admin</div>
-        <div class="nav-links">
-            <a href="UserManagementServlet">Users</a>
-            <a href="ResourceManagementServlet">Resources</a>
-            <a href="ProjectManagementServlet">Projects</a>
-            <a href="UsageMonitoringServlet">Usage Logs</a>
-            <a href="CollaborationServlet">Collaborations</a>
-            <a href="LogoutServlet">Logout</a>
-        </div>
-    </div>
+    <jsp:include page="navbar.jsp" />
 
     <div class="container">
         <% if (request.getParameter("error") != null) { %>
@@ -54,15 +44,19 @@
                 %>
                     <tr>
                         <td><%= u.getUserID() %></td>
-                        <td><%= u.getName() %></td>
+                        <td><img class="avatar-sm" data-name="<%= u.getName() %>" src="ProfilePictureServlet?userId=<%= u.getUserID() %>" alt="" style="width:28px;height:28px;min-width:28px;max-width:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;"><%= u.getName() %></td>
                         <td><%= u.getEmail() %></td>
                         <td><span class="status-badge"><%= u.getRole() %></span></td>
                         <td>
-                            <form action="UserManagementServlet" method="post" style="display:inline;">
-                                <input type="hidden" name="action" value="delete">
-                                <input type="hidden" name="userId" value="<%= u.getUserID() %>">
-                                <button type="submit" class="danger" onclick="return confirm('Delete this user?');">Delete</button>
-                            </form>
+                            <% if (u.getUserID() == sessionUser.getUserID()) { %>
+                                <span class="status-badge">You</span>
+                            <% } else { %>
+                                <form action="UserManagementServlet" method="post" style="display:inline;">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="userId" value="<%= u.getUserID() %>">
+                                    <button type="submit" class="danger" onclick="return confirm('Delete this user?');">Delete</button>
+                                </form>
+                            <% } %>
                         </td>
                     </tr>
                 <%
@@ -95,7 +89,7 @@
                 </div>
                 <div class="form-group">
                     <label for="role">Role</label>
-                    <select id="role" name="role" required>
+                    <select name="role" id="role" required>
                         <option value="ADMIN">Admin</option>
                         <option value="RESEARCHER">Researcher</option>
                     </select>
